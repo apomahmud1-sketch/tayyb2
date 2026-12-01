@@ -1,11 +1,12 @@
 // ─────────────────────────────────────────────────────────────────
-// Tayyb 2 — Home (REAL data).
-// Voice rooms come from tayyb2_rooms (status = 'live') joined to
-// tayyb2_profiles. When nobody is live, the screen says so honestly
-// — no fake rooms. Mine = rooms of hosts you follow, Popular = all
-// live rooms, Posts = Dynamic Posts (coming in the next update).
-// Country chips filter the list. Top Room shows the 3 busiest rooms;
-// the CP card opens couple pairing. Check-in lives here too.
+// Tayyb 2 — Home (REAL data, richer like the real app).
+// Gold banner carousel on top, Top Room podium (ranked 1/2/3) +
+// Charm card, country chips (Popular/UAE/Jordan/Bahrain/Bangladesh/
+// India/Pakistan), room rows with cover, flag, VIP/Lv badges, medals
+// and listener counts, CP card, Game Center card, Suggested Follows
+// and a floating Lucky Chest. Mine = rooms of hosts you follow,
+// Popular = all live rooms, Posts = the real Dynamic Posts feed.
+// When nobody is live, the screen says so honestly — no fake rooms.
 // ─────────────────────────────────────────────────────────────────
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -19,12 +20,20 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, vipColor } from '../config';
+import { COLORS, COUNTRY_CHIPS, COUNTRY_FLAGS, vipColor } from '../config';
 import { supabase } from '../supabase/client';
 import { useApp } from '../store';
+import BannerCarousel from '../components/BannerCarousel';
+import LuckyChest from '../components/LuckyChest';
+import PostsScreen from './PostsScreen';
 
 const TABS = ['Mine', 'Popular', 'Posts'];
-const COUNTRY_CHIPS = ['Popular', 'UAE', 'Jordan', 'Bahrain'];
+
+function medalsFor(level) {
+  if ((level || 1) >= 10) return '🏅🏅🏅';
+  if ((level || 1) >= 5) return '🏅🏅';
+  return '🏅';
+}
 
 export default function HomeScreen({ navigation }) {
   const [tab, setTab] = useState('Popular');
@@ -32,6 +41,7 @@ export default function HomeScreen({ navigation }) {
   const [rooms, setRooms] = useState([]);
   const [suggested, setSuggested] = useState([]);
   const [cpPair, setCpPair] = useState(null);
+  const [charm, setCharm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const { coins, following, profile, toggleFollow } = useApp();
@@ -74,9 +84,18 @@ export default function HomeScreen({ navigation }) {
     setCpPair(data || null);
   }, [profile]);
 
+  const loadCharm = useCallback(async () => {
+    const { data } = await supabase.rpc('tayyb2_rankings', {
+      p_board: 'charm',
+      p_period: 'weekly',
+    });
+    if (data && data.length > 0) setCharm(data[0]);
+  }, []);
+
   useEffect(() => {
     load();
-  }, [load]);
+    loadCharm();
+  }, [load, loadCharm]);
 
   useEffect(() => {
     loadSuggested();
@@ -89,9 +108,10 @@ export default function HomeScreen({ navigation }) {
       load();
       loadSuggested();
       loadCp();
+      loadCharm();
     });
     return unsub;
-  }, [navigation, load, loadSuggested, loadCp]);
+  }, [navigation, load, loadSuggested, loadCp, loadCharm]);
 
   const countries = useMemo(() => {
     const set = new Set(COUNTRY_CHIPS);
@@ -110,10 +130,22 @@ export default function HomeScreen({ navigation }) {
     return true;
   });
 
-  const topRooms = useMemo(() => [...rooms].sort((a, b) => (b.listener_count || 0) - (a.listener_count || 0)).slice(0, 3), [rooms]);
+  const topRooms = useMemo(
+    () =>
+      [...rooms]
+        .sort((a, b) => (b.listener_count || 0) - (a.listener_count || 0))
+        .slice(0, 3),
+    [rooms]
+  );
+
+  const isNew = (room) => {
+    if (!room.started_at) return false;
+    return Date.now() - new Date(room.started_at).getTime() < 24 * 60 * 60 * 1000;
+  };
 
   const renderRoom = ({ item }) => {
     const h = item.host || {};
+    const flag = COUNTRY_FLAGS[h.country] || COUNTRY_FLAGS[item.country] || '🌍';
     return (
       <TouchableOpacity
         style={styles.card}
@@ -127,20 +159,31 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.liveBadge}>
             <Text style={styles.liveText}>● LIVE</Text>
           </View>
+          {isNew(item) ? (
+            <View style={styles.newBadge}>
+              <Text style={styles.newText}>NEW</Text>
+            </View>
+          ) : null}
         </LinearGradient>
         <View style={styles.cardBody}>
           <Text style={styles.name} numberOfLines={1}>
             {item.title || 'Voice Room'}
           </Text>
-          <Text style={styles.status} numberOfLines={1}>
-            {h.display_name || 'Tayyb 2 Host'}
-          </Text>
-          <View style={styles.cardChips}>
-            {h.country ? <Text style={styles.cardChip}>{h.country}</Text> : null}
+          <View style={styles.hostRow}>
+            <Text style={styles.flag}>{flag}</Text>
+            <Text style={styles.status} numberOfLines={1}>
+              {h.display_name || 'Tayyb 2 Host'}
+            </Text>
             {(h.vip_level || 0) > 0 ? (
-              <Text style={[styles.cardChip, styles.vip]}>👑 VIP {h.vip_level}</Text>
+              <Text style={styles.vipBadge}>👑 VIP {h.vip_level}</Text>
             ) : null}
+          </View>
+          <View style={styles.cardChips}>
             <Text style={[styles.cardChip, styles.lv]}>Lv{h.level || 1}</Text>
+            <Text style={styles.medals}>{medalsFor(h.level)}</Text>
+            {h.country ? (
+              <Text style={styles.cardChip}>{h.country}</Text>
+            ) : null}
           </View>
         </View>
         <Text style={styles.viewers}>
@@ -182,6 +225,128 @@ export default function HomeScreen({ navigation }) {
     </View>
   );
 
+  const podium = [topRooms[1], topRooms[0], topRooms[2]].filter(Boolean);
+
+  const listHeader = (
+    <>
+      <BannerCarousel
+        onPress={(key) => {
+          if (key === 'top') navigation.navigate('Rankings');
+          else if (key === 'wealth') navigation.navigate('Rankings');
+        }}
+      />
+      {topRooms.length > 0 ? (
+        <View style={styles.topRow}>
+          <View style={styles.topRoomCard}>
+            <Text style={styles.topTitle}>⭐ Top Room</Text>
+            <View style={styles.podium}>
+              {podium.map((r, i) => {
+                const h = r.host || {};
+                const rank = topRooms.indexOf(r) + 1;
+                return (
+                  <TouchableOpacity
+                    key={r.id}
+                    style={[styles.podiumSeat, rank === 1 && styles.podiumFirst]}
+                    onPress={() =>
+                      navigation.navigate('VoiceRoom', { room: r, host: h })
+                    }
+                  >
+                    <View
+                      style={[
+                        styles.podiumAvatar,
+                        {
+                          backgroundColor: h.avatar_color || COLORS.purple,
+                          borderColor: rank === 1 ? COLORS.gold : '#fff',
+                        },
+                      ]}
+                    >
+                      <Text style={styles.podiumAvatarText}>
+                        {(h.display_name || 'T')[0].toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={styles.podiumMedal}>
+                      {rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉'}
+                    </Text>
+                    <Text style={styles.podiumName} numberOfLines={1}>
+                      {h.display_name || 'Host'}
+                    </Text>
+                    <Text style={styles.podiumMeta}>
+                      🎧 {r.listener_count || 0}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+          <TouchableOpacity
+            style={styles.charmCard}
+            onPress={() => navigation.navigate('Rankings')}
+          >
+            <Text style={styles.charmTitle}>💜 Charm</Text>
+            {charm ? (
+              <>
+                <View
+                  style={[
+                    styles.charmAvatar,
+                    { backgroundColor: charm.avatar_color || '#7c3aed' },
+                  ]}
+                >
+                  <Text style={styles.charmAvatarText}>
+                    {(charm.display_name || 'C')[0].toUpperCase()}
+                  </Text>
+                </View>
+                <Text style={styles.charmName} numberOfLines={1}>
+                  {charm.display_name}
+                </Text>
+                <Text style={styles.charmMeta}>
+                  {charm.amount} gifts this week
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.charmEmpty}>
+                No charmer yet this week — send a gift to crown one!
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
+      <TouchableOpacity
+        style={styles.cpCard}
+        onPress={() => navigation.navigate('Cp')}
+      >
+        <Text style={styles.cpTitle}>💕 CP</Text>
+        <Text style={styles.cpText}>
+          {cpPair
+            ? `You & ${cpPair.display_name} are paired ❤️`
+            : 'Find your couple partner — court, pair up, climb the CP ranking.'}
+        </Text>
+        <Text style={styles.cpGo}>Open CP ›</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.gameCard}
+        onPress={() => navigation.navigate('Games')}
+      >
+        <Text style={styles.gameTitle}>🎮 Game Center</Text>
+        <Text style={styles.gameText}>
+          Ludo, Rock-Paper-Scissors & Dice Duel — play for coins.
+        </Text>
+        <Text style={styles.cpGo}>Play now ›</Text>
+      </TouchableOpacity>
+      {suggested.length > 0 ? (
+        <View style={styles.suggestWrap}>
+          <Text style={styles.suggestTitle}>Suggested Follows</Text>
+          <FlatList
+            data={suggested}
+            keyExtractor={(h) => h.id}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            renderItem={renderSuggested}
+          />
+        </View>
+      ) : null}
+    </>
+  );
+
   return (
     <LinearGradient
       colors={[COLORS.goldTop, COLORS.goldMid, COLORS.goldBottom]}
@@ -219,122 +384,70 @@ export default function HomeScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipScroll}
-        contentContainerStyle={styles.chipRow}
-      >
-        {countries.map((c) => (
-          <TouchableOpacity
-            key={c}
-            style={[styles.chipBtn, country === c && styles.chipBtnOn]}
-            onPress={() => setCountry(c)}
-          >
-            <Text style={[styles.chipBtnText, country === c && styles.chipBtnTextOn]}>
-              {c === 'Popular' ? '🔥 Popular' : `📍 ${c}`}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
       {tab === 'Posts' ? (
-        <View style={styles.emptyWrap}>
-          <Text style={styles.emptyTitle}>Dynamic Posts are coming soon</Text>
-          <Text style={styles.emptyText}>
-            Share updates with text and photos — the Posts feed arrives in
-            the next update. Voice rooms are live now.
-          </Text>
-        </View>
-      ) : loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.purple} />
-          <Text style={styles.loadingText}>Loading voice rooms…</Text>
-        </View>
+        <PostsScreen navigation={navigation} />
       ) : (
-        <FlatList
-          data={visible}
-          keyExtractor={(r) => r.id}
-          renderItem={renderRoom}
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                load();
-                loadSuggested();
-                loadCp();
-              }}
-            />
-          }
-          ListHeaderComponent={
-            <>
-              {topRooms.length > 0 ? (
-                <View style={styles.topWrap}>
-                  <Text style={styles.topTitle}>⭐ Top Room</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    {topRooms.map((r, i) => {
-                      const h = r.host || {};
-                      return (
-                        <TouchableOpacity
-                          key={r.id}
-                          style={styles.topCard}
-                          onPress={() => navigation.navigate('VoiceRoom', { room: r, host: h })}
-                        >
-                          <Text style={styles.topMedal}>
-                            {i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'}
-                          </Text>
-                          <Text style={styles.topName} numberOfLines={1}>
-                            {r.title || 'Voice Room'}
-                          </Text>
-                          <Text style={styles.topMeta} numberOfLines={1}>
-                            {h.display_name || 'Host'} · 🎧 {r.listener_count || 0}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              ) : null}
+        <>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipScroll}
+            contentContainerStyle={styles.chipRow}
+          >
+            {countries.map((c) => (
               <TouchableOpacity
-                style={styles.cpCard}
-                onPress={() => navigation.navigate('Cp')}
+                key={c}
+                style={[styles.chipBtn, country === c && styles.chipBtnOn]}
+                onPress={() => setCountry(c)}
               >
-                <Text style={styles.cpTitle}>💕 CP</Text>
-                <Text style={styles.cpText}>
-                  {cpPair
-                    ? `You & ${cpPair.display_name} are paired ❤️`
-                    : 'Find your couple partner — court, pair up, climb the CP ranking.'}
+                <Text style={[styles.chipBtnText, country === c && styles.chipBtnTextOn]}>
+                  {c === 'Popular'
+                    ? '🔥 Popular'
+                    : `${COUNTRY_FLAGS[c] || '📍'} ${c}`}
                 </Text>
-                <Text style={styles.cpGo}>Open CP ›</Text>
               </TouchableOpacity>
-              {suggested.length > 0 ? (
-                <View style={styles.suggestWrap}>
-                  <Text style={styles.suggestTitle}>Suggested Follows</Text>
-                  <FlatList
-                    data={suggested}
-                    keyExtractor={(h) => h.id}
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    renderItem={renderSuggested}
-                  />
-                </View>
-              ) : null}
-            </>
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <Text style={styles.emptyTitle}>No voice rooms are live right now</Text>
-              <Text style={styles.emptyText}>
-                {tab === 'Mine'
-                  ? 'Rooms of hosts you follow will appear here when they go live.'
-                  : 'When an approved host opens a voice room, it will appear here. Pull down to refresh.'}
-              </Text>
+            ))}
+          </ScrollView>
+
+          {loading ? (
+            <View style={styles.center}>
+              <ActivityIndicator size="large" color={COLORS.purple} />
+              <Text style={styles.loadingText}>Loading voice rooms…</Text>
             </View>
-          }
-        />
+          ) : (
+            <FlatList
+              data={visible}
+              keyExtractor={(r) => r.id}
+              renderItem={renderRoom}
+              contentContainerStyle={styles.list}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => {
+                    setRefreshing(true);
+                    load();
+                    loadSuggested();
+                    loadCp();
+                    loadCharm();
+                  }}
+                />
+              }
+              ListHeaderComponent={listHeader}
+              ListEmptyComponent={
+                <View style={styles.emptyWrap}>
+                  <Text style={styles.emptyTitle}>No voice rooms are live right now</Text>
+                  <Text style={styles.emptyText}>
+                    {tab === 'Mine'
+                      ? 'Rooms of hosts you follow will appear here when they go live.'
+                      : 'When an approved host opens a voice room, it will appear here. Pull down to refresh.'}
+                  </Text>
+                </View>
+              }
+            />
+          )}
+        </>
       )}
+      <LuckyChest />
     </LinearGradient>
   );
 }
@@ -344,7 +457,9 @@ const styles = StyleSheet.create({
   card: {
     alignItems: 'center',
     backgroundColor: '#fff',
+    borderColor: COLORS.gold,
     borderRadius: 14,
+    borderWidth: 1,
     flexDirection: 'row',
     marginBottom: 12,
     padding: 10,
@@ -359,8 +474,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 3,
   },
-  cardChips: { flexDirection: 'row', marginTop: 6 },
+  cardChips: { alignItems: 'center', flexDirection: 'row', marginTop: 6 },
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
+  charmAvatar: {
+    alignItems: 'center',
+    borderColor: COLORS.gold,
+    borderRadius: 26,
+    borderWidth: 2,
+    height: 52,
+    justifyContent: 'center',
+    marginTop: 8,
+    width: 52,
+  },
+  charmAvatarText: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
+  charmCard: {
+    alignItems: 'center',
+    backgroundColor: '#7c3aed',
+    borderColor: COLORS.gold,
+    borderRadius: 14,
+    borderWidth: 2,
+    flex: 1,
+    marginLeft: 10,
+    padding: 12,
+  },
+  charmEmpty: { color: '#e9d5ff', fontSize: 11, marginTop: 8, textAlign: 'center' },
+  charmMeta: { color: '#e9d5ff', fontSize: 11, marginTop: 2, textAlign: 'center' },
+  charmName: { color: '#fff', fontSize: 12, fontWeight: 'bold', marginTop: 6 },
+  charmTitle: { color: '#fff', fontSize: 15, fontWeight: 'bold' },
   checkinPill: {
     backgroundColor: '#fff',
     borderRadius: 20,
@@ -369,15 +509,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   checkinText: { fontWeight: 'bold' },
-  chip: {
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderRadius: 8,
-    color: '#fff',
-    fontSize: 10,
-    marginRight: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
   chipBtn: {
     backgroundColor: '#fff',
     borderRadius: 20,
@@ -390,7 +521,6 @@ const styles = StyleSheet.create({
   chipBtnTextOn: { color: '#fff' },
   chipRow: { alignItems: 'center', paddingHorizontal: 16 },
   chipScroll: { flexGrow: 0, marginTop: 10 },
-  chips: { bottom: 8, flexDirection: 'row', left: 8, position: 'absolute' },
   coinPill: {
     backgroundColor: '#fff',
     borderRadius: 20,
@@ -404,7 +534,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.gold,
     borderRadius: 14,
     borderWidth: 2,
-    marginBottom: 16,
+    marginBottom: 12,
     padding: 14,
   },
   cpGo: { color: COLORS.purple, fontWeight: 'bold', marginTop: 6 },
@@ -413,6 +543,17 @@ const styles = StyleSheet.create({
   emptyText: { color: COLORS.grey, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   emptyTitle: { fontSize: 16, fontWeight: 'bold', marginBottom: 6, textAlign: 'center' },
   emptyWrap: { alignItems: 'center', marginTop: 60, paddingHorizontal: 32 },
+  flag: { fontSize: 14, marginRight: 4 },
+  gameCard: {
+    backgroundColor: '#0b3d3a',
+    borderColor: COLORS.gold,
+    borderRadius: 14,
+    borderWidth: 2,
+    marginBottom: 12,
+    padding: 14,
+  },
+  gameText: { color: '#a7f3d0', fontSize: 13, lineHeight: 18, marginTop: 4 },
+  gameTitle: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
   header: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -420,6 +561,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   headerRight: { flexDirection: 'row' },
+  hostRow: { alignItems: 'center', flexDirection: 'row', marginTop: 2 },
   list: { padding: 16 },
   liveBadge: {
     backgroundColor: '#ef4444',
@@ -433,8 +575,19 @@ const styles = StyleSheet.create({
   liveText: { color: '#fff', fontSize: 10, fontWeight: 'bold' },
   loadingText: { color: COLORS.grey, marginTop: 10 },
   logo: { color: COLORS.purpleDark, fontSize: 26, fontWeight: 'bold' },
-  lv: { backgroundColor: COLORS.purple },
+  lv: { backgroundColor: COLORS.purple, color: '#fff' },
+  medals: { fontSize: 11, marginLeft: 2 },
   name: { fontSize: 15, fontWeight: 'bold' },
+  newBadge: {
+    backgroundColor: COLORS.green,
+    borderRadius: 8,
+    left: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    position: 'absolute',
+    top: 8,
+  },
+  newText: { color: '#fff', fontSize: 10, fontWeight: 'bold' },
   photo: {
     alignItems: 'center',
     borderRadius: 10,
@@ -442,10 +595,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 96,
   },
+  podium: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 10 },
+  podiumAvatar: {
+    alignItems: 'center',
+    borderRadius: 26,
+    borderWidth: 2,
+    height: 52,
+    justifyContent: 'center',
+    width: 52,
+  },
+  podiumAvatarText: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
+  podiumFirst: { marginTop: -8 },
+  podiumMedal: { fontSize: 16, marginTop: 4, textAlign: 'center' },
+  podiumMeta: { color: COLORS.grey, fontSize: 10, textAlign: 'center' },
+  podiumName: { fontSize: 11, fontWeight: 'bold', marginTop: 2, textAlign: 'center' },
+  podiumSeat: { alignItems: 'center', flex: 1 },
   rankLink: { marginLeft: 'auto' },
   rankLinkText: { color: COLORS.goldDark, fontWeight: 'bold' },
-  row: { justifyContent: 'space-between' },
-  status: { color: COLORS.grey, fontSize: 11, marginTop: 2 },
+  status: { color: COLORS.grey, fontSize: 11 },
   suggestAvatar: {
     alignItems: 'center',
     borderRadius: 28,
@@ -477,20 +644,16 @@ const styles = StyleSheet.create({
   tab: { color: COLORS.grey, fontSize: 17, marginRight: 22 },
   tabActive: { color: COLORS.purple, fontWeight: 'bold' },
   tabs: { alignItems: 'center', flexDirection: 'row', marginTop: 14, paddingHorizontal: 16 },
-  topCard: {
+  topRoomCard: {
     backgroundColor: '#fff',
     borderColor: COLORS.gold,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 2,
-    marginRight: 10,
+    flex: 2,
     padding: 12,
-    width: 150,
   },
-  topMedal: { fontSize: 22 },
-  topMeta: { color: COLORS.grey, fontSize: 11, marginTop: 4 },
-  topName: { fontSize: 13, fontWeight: 'bold', marginTop: 6 },
-  topTitle: { fontSize: 16, fontWeight: 'bold', marginBottom: 10 },
-  topWrap: { marginBottom: 16 },
+  topRow: { flexDirection: 'row', marginBottom: 12 },
+  topTitle: { fontSize: 15, fontWeight: 'bold' },
   viewers: { color: COLORS.grey, fontSize: 12, fontWeight: 'bold' },
-  vip: { backgroundColor: COLORS.goldDark, color: '#fff' },
+  vipBadge: { color: COLORS.goldDark, fontSize: 11, fontWeight: 'bold', marginLeft: 4 },
 });
