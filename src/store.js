@@ -241,6 +241,78 @@ export function AppProvider({ children }) {
     [profile, showToast, refreshProfile]
   );
 
+  // Real game: server-side randomness settles the bet (RPS / Dice).
+  // Returns the RPC result ({result, user_move, bot_move, payout, coins}).
+  const playGame = useCallback(
+    async (game, bet, move) => {
+      if (!profile) return null;
+      const { data, error } = await supabase.rpc('tayyb2_play_game', {
+        p_game: game,
+        p_bet: bet,
+        p_move: move == null ? null : move,
+      });
+      if (error) {
+        const msg = String((error && error.message) || '');
+        if (msg.includes('insufficient-coins')) {
+          showToast('Not enough coins — please recharge first.');
+        } else {
+          showToast('Game failed — please try again.');
+        }
+        return null;
+      }
+      if (data && typeof data.coins === 'number') {
+        setProfile((p) => (p ? { ...p, coins: data.coins } : p));
+      } else {
+        refreshProfile();
+      }
+      return data;
+    },
+    [profile, showToast, refreshProfile]
+  );
+
+  // Ludo win bonus (20 coins, once per day, server-enforced).
+  const claimLudoBonus = useCallback(async () => {
+    if (!profile) return null;
+    const { data, error } = await supabase.rpc('tayyb2_ludo_bonus');
+    if (error) return null;
+    if (data && data.awarded && typeof data.coins === 'number') {
+      setProfile((p) => (p ? { ...p, coins: data.coins } : p));
+      showToast('Ludo win! +20 coins 🎉');
+    }
+    return data;
+  }, [profile, showToast]);
+
+  // Lucky Bag (daily, from Home) / Treasure Chest (in a live room).
+  const claimLucky = useCallback(
+    async (kind, roomId) => {
+      if (!profile) return null;
+      const { data, error } = await supabase.rpc('tayyb2_lucky_bag', {
+        p_kind: kind,
+        p_room_id: roomId || null,
+      });
+      if (error) {
+        const msg = String((error && error.message) || '');
+        if (msg.includes('already-claimed')) {
+          showToast(
+            kind === 'chest'
+              ? 'Chest already opened today — come back tomorrow.'
+              : 'Lucky Bag already claimed today — come back tomorrow.'
+          );
+        } else {
+          showToast('Could not open — please try again.');
+        }
+        return null;
+      }
+      if (data && typeof data.coins === 'number') {
+        setProfile((p) => (p ? { ...p, coins: data.coins } : p));
+      } else {
+        refreshProfile();
+      }
+      return data;
+    },
+    [profile, showToast, refreshProfile]
+  );
+
   const value = useMemo(
     () => ({
       session,
@@ -260,6 +332,9 @@ export function AppProvider({ children }) {
       signOut,
       toast,
       showToast,
+      playGame,
+      claimLudoBonus,
+      claimLucky,
     }),
     [
       session,
@@ -274,6 +349,9 @@ export function AppProvider({ children }) {
       signOut,
       toast,
       showToast,
+      playGame,
+      claimLudoBonus,
+      claimLucky,
     ]
   );
 
