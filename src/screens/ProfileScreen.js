@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, LANGUAGES, vipColor } from '../config';
+import { COLORS, LANGUAGES, heartbeatLevel, vipColor } from '../config';
 import { supabase } from '../supabase/client';
 import { useApp } from '../store';
 
@@ -178,32 +178,82 @@ export default function ProfileScreen({ navigation }) {
 
       <View style={styles.stats}>
         <Text style={styles.stat}>
+          <Text style={styles.statNum}>{counts.following}</Text> Followings
+        </Text>
+        <Text style={styles.stat}>
+          <Text style={styles.statNum}>{counts.fans}</Text> Fan
+        </Text>
+        <Text style={styles.stat}>
           <Text style={styles.statNum}>{counts.friends}</Text> Friends
-        </Text>
-        <Text style={styles.stat}>
-          <Text style={styles.statNum}>{counts.following}</Text> Following
-        </Text>
-        <Text style={styles.stat}>
-          <Text style={styles.statNum}>{counts.fans}</Text> Fans
         </Text>
       </View>
 
       <View style={styles.row}>
         <TouchableOpacity
-          style={styles.walletCard}
+          style={[styles.walletCard, styles.coinCard]}
           onPress={() => navigation.navigate('WalletTab')}
         >
-          <Text style={styles.cardLabel}>🪙 My Wallet</Text>
-          <Text style={styles.cardValue}>{coins.toLocaleString()} coins</Text>
+          <Text style={styles.firstRecharge}>First Recharge</Text>
+          <Text style={styles.cardLabelGold}>🪙 Coin</Text>
+          <Text style={styles.cardValueGold}>{coins.toLocaleString()}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={styles.incomeCard}
+          style={[styles.incomeCard, styles.diamondCard]}
           onPress={() => navigation.navigate('WalletTab')}
         >
-          <Text style={styles.cardLabel}>💰 My Income</Text>
-          <Text style={styles.cardValue}>
-            {diamonds.toLocaleString()} 💎
+          <Text style={styles.cardLabelBlue}>💎 Diamond</Text>
+          <Text style={styles.cardValueBlue}>
+            {diamonds.toLocaleString()}
           </Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.row}>
+        <TouchableOpacity
+          style={[styles.bannerCard, styles.vipBanner]}
+          onPress={() => navigation.navigate('Vip')}
+        >
+          <Text style={styles.bannerTitle}>👑 VIP</Text>
+          <Text style={styles.bannerSub}>
+            {(profile.vip_level || 0) > 0
+              ? `Level ${profile.vip_level} / 15`
+              : 'Levels 1–15'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.bannerCard, styles.familyBanner]}
+          onPress={() => navigation.navigate('Family')}
+        >
+          <Text style={styles.bannerTitle}>🛡️ FAMILY</Text>
+          <Text style={styles.bannerSub}>Grow together · Lv 1–5</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.grid4}>
+        <TouchableOpacity
+          style={styles.gridItem}
+          onPress={() => navigation.navigate('WalletTab')}
+        >
+          <Text style={styles.gridEmoji}>🛍️</Text>
+          <Text style={styles.gridLabel}>Mall</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.gridItem}
+          onPress={() => navigation.navigate('CheckIn')}
+        >
+          <Text style={styles.gridEmoji}>📋</Text>
+          <Text style={styles.gridLabel}>Task</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.gridItem}
+          onPress={() => navigation.navigate('Rankings')}
+        >
+          <Text style={styles.gridEmoji}>⭐</Text>
+          <Text style={styles.gridLabel}>My Level</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.gridItem} onPress={copyInvite}>
+          <Text style={styles.gridEmoji}>🎁</Text>
+          <Text style={styles.gridLabel}>Invitation</Text>
         </TouchableOpacity>
       </View>
 
@@ -213,8 +263,31 @@ export default function ProfileScreen({ navigation }) {
           Level {profile.level || 1}
           {(profile.vip_level || 0) > 0 ? `  ·  👑 VIP ${profile.vip_level}` : '  ·  VIP 0'}
           {profile.cp_partner_id ? '  ·  💕 CP paired' : ''}
+          {`  ·  💓 Heartbeat Lv ${heartbeatLevel(profile.heartbeat_xp)}`}
         </Text>
       </View>
+
+      <TouchableOpacity
+        style={styles.menuRow}
+        onPress={() => navigation.navigate('Cp')}
+      >
+        <Text style={styles.menuText}>💕 CP Nest — {profile.cp_partner_id ? 'paired ❤️' : 'find your couple partner'}</Text>
+        <Text>›</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.menuRow}
+        onPress={() => navigation.navigate('Family')}
+      >
+        <Text style={styles.menuText}>👨‍👩‍👧 My Family — create or join</Text>
+        <Text>›</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.menuRow}
+        onPress={() => navigation.navigate('Games')}
+      >
+        <Text style={styles.menuText}>🎮 Game Center — Ludo, RPS, Dice</Text>
+        <Text>›</Text>
+      </TouchableOpacity>
 
       <View style={styles.hostCard}>
         <Text style={styles.hostTitle}>
@@ -367,8 +440,47 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
   },
   btnText: { color: '#fff', fontWeight: 'bold' },
+  bannerCard: {
+    borderRadius: 14,
+    flex: 1,
+    padding: 14,
+  },
+  bannerSub: { color: '#fef3c7', fontSize: 12, marginTop: 4 },
+  bannerTitle: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
   cardLabel: { color: COLORS.grey, fontSize: 13 },
+  cardLabelBlue: { color: '#dbeafe', fontSize: 13, fontWeight: 'bold' },
+  cardLabelGold: { color: '#fef3c7', fontSize: 13, fontWeight: 'bold' },
   cardValue: { fontSize: 18, fontWeight: 'bold', marginTop: 6 },
+  cardValueBlue: { color: '#fff', fontSize: 22, fontWeight: 'bold', marginTop: 6 },
+  cardValueGold: { color: '#fff', fontSize: 22, fontWeight: 'bold', marginTop: 6 },
+  coinCard: { backgroundColor: '#B8860B' },
+  diamondCard: { backgroundColor: '#2563eb' },
+  familyBanner: { backgroundColor: '#065f46' },
+  firstRecharge: {
+    backgroundColor: COLORS.gold,
+    borderRadius: 10,
+    color: '#111827',
+    fontSize: 11,
+    fontWeight: 'bold',
+    overflow: 'hidden',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    position: 'absolute',
+    right: 10,
+    top: 8,
+  },
+  grid4: {
+    backgroundColor: '#fff',
+    borderColor: COLORS.gold,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    marginTop: 16,
+    paddingVertical: 12,
+  },
+  gridEmoji: { fontSize: 22, textAlign: 'center' },
+  gridItem: { alignItems: 'center', flex: 1 },
+  gridLabel: { fontSize: 12, fontWeight: 'bold', marginTop: 4 },
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   chip: {
     borderColor: COLORS.lightGrey,
@@ -424,6 +536,7 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 18 },
   topRow: { alignItems: 'center', flexDirection: 'row' },
   vipBadge: { color: COLORS.goldDark, fontWeight: 'bold', marginTop: 4 },
+  vipBanner: { backgroundColor: '#7c3aed', marginRight: 8 },
   walletCard: { backgroundColor: '#fff', borderRadius: 12, flex: 1, marginRight: 8, padding: 14 },
   wrap: { padding: 20, paddingTop: 60 },
 });
