@@ -104,12 +104,22 @@ export default function RoomChat({ roomId, dark }) {
             </Text>
           )
         }
-        renderItem={({ item }) => (
-          <Text style={[styles.line, dark && styles.lineDark]}>
-            <Text style={styles.user}>{item.user_name}: </Text>
-            {item.text}
-          </Text>
-        )}
+        renderItem={({ item }) => {
+          const isSystem = (item.user_name || '').startsWith('📣');
+          if (isSystem) {
+            return (
+              <Text style={[styles.line, styles.systemLine, dark && styles.lineDark]}>
+                {item.text}
+              </Text>
+            );
+          }
+          return (
+            <Text style={[styles.line, dark && styles.lineDark]}>
+              <Text style={styles.user}>{item.user_name}: </Text>
+              {item.text}
+            </Text>
+          );
+        }}
       />
       <View style={styles.inputRow}>
         <TextInput
@@ -151,6 +161,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   sendText: { color: '#fff', fontWeight: 'bold' },
+  systemLine: {
+    color: COLORS.gold,
+    fontStyle: 'italic',
+    textAlign: 'center',
+  },
   user: { color: COLORS.goldDark, fontWeight: 'bold' },
   wrap: { flex: 1 },
 });
