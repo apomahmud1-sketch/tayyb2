@@ -99,3 +99,77 @@ export const RECHARGE_PACKS = [
 export const WITHDRAW_METHODS = ['bKash', 'Nagad', 'Bank', 'USDT'];
 
 export const LANGUAGES = ['English', 'Bengali'];
+
+// Country → flag emoji (room cards + country chips, like the real app).
+export const COUNTRY_FLAGS = {
+  UAE: '🇦🇪',
+  Jordan: '🇯🇴',
+  Bahrain: '🇧🇭',
+  Bangladesh: '🇧🇩',
+  India: '🇮🇳',
+  Pakistan: '🇵🇰',
+  Turkey: '🇹🇷',
+  Malaysia: '🇲🇾',
+  Morocco: '🇲🇦',
+  Egypt: '🇪🇬',
+  Yemen: '🇾🇪',
+  Saudi: '🇸🇦',
+};
+export const COUNTRY_CHIPS = [
+  'Popular',
+  'UAE',
+  'Jordan',
+  'Bahrain',
+  'Bangladesh',
+  'India',
+  'Pakistan',
+];
+
+export const POST_TOPICS = [
+  'Voice Room',
+  'PK Battle',
+  'CP Love',
+  'Music',
+  'Games',
+  'Daily Life',
+];
+
+export const POST_COVERS = ['💬', '🎤', '❤️', '🎵', '🎮', '🌹', '👑', '🎉'];
+
+// Game Center catalogue (own games; player counts are real 24h plays).
+export const GAMES = [
+  { id: 'ludo', name: 'Ludo', emoji: '🎲', tag: 'HOT', desc: 'Classic board race — you vs the house bot.' },
+  { id: 'rps', name: 'Rock Paper Scissors', emoji: '✊', tag: 'NEW', desc: 'Best of luck — win 2× your bet.' },
+  { id: 'dice', name: 'Dice Duel', emoji: '🎲', tag: 'NEW', desc: 'Higher roll wins — win 2× your bet.' },
+  { id: 'carrom', name: 'Carrom Pool', emoji: '🎯', tag: 'SOON', desc: 'Flick-and-pocket table game.' },
+  { id: 'lucky77', name: 'Lucky 77', emoji: '🍀', tag: 'SOON', desc: 'Lucky-number slots.' },
+  { id: 'poker', name: 'Poker Ace', emoji: '🃏', tag: 'SOON', desc: 'Classic poker table.' },
+  { id: 'slot', name: 'Slot', emoji: '🎰', tag: 'SOON', desc: 'Spin the reels.' },
+];
+
+export const GAME_BETS = [10, 50, 100, 500];
+
+// Truth-or-dare prompts for in-room face games (own wording).
+export const TRUTH_PROMPTS = [
+  'Truth: what is your favourite song right now?',
+  'Truth: what is the funniest thing that happened to you this week?',
+  'Truth: if you could visit any country, which one?',
+  'Dare: sing the chorus of your favourite song on the mic.',
+  'Dare: say hello in three different languages.',
+  'Truth: what is your dream job?',
+  'Dare: tell the room a joke — if nobody laughs, you lose.',
+  'Truth: what is your favourite food?',
+  'Dare: imitate a famous singer for 10 seconds.',
+  'Truth: what is one thing you are proud of?',
+];
+
+// Family level from members + gift total (own formula, max level 5).
+export function familyLevel(members, totalGifts) {
+  const score = (members || 0) * 2 + Math.floor((totalGifts || 0) / 500);
+  return Math.min(5, 1 + Math.floor(score / 4));
+}
+
+// Heartbeat level from XP (own formula, max level 10).
+export function heartbeatLevel(xp) {
+  return Math.min(10, 1 + Math.floor((xp || 0) / 100));
+}
