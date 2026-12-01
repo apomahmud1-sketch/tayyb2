@@ -36,7 +36,7 @@ function timeAgo(iso) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
-export default function MessagesScreen() {
+export default function MessagesScreen({ route }) {
   const { profile, showToast } = useApp();
   const [threads, setThreads] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -44,6 +44,19 @@ export default function MessagesScreen() {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [notices, setNotices] = useState([]);
+
+  // Open a thread directly (e.g. from a post's Message button).
+  useEffect(() => {
+    const openUser = route && route.params && route.params.openUser;
+    if (openUser) {
+      setOpen({
+        userId: openUser.id,
+        name: openUser.name || 'Tayyb 2 User',
+        color: openUser.color || '#7c3aed',
+      });
+    }
+  }, [route]);
 
   const loadThreads = useCallback(async () => {
     if (!profile) return;
@@ -84,11 +97,21 @@ export default function MessagesScreen() {
     setLoading(false);
   }, [profile]);
 
+  const loadNotices = useCallback(async () => {
+    const { data } = await supabase
+      .from('tayyb2_notices')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(5);
+    if (data) setNotices(data);
+  }, []);
+
   useEffect(() => {
     loadThreads();
+    loadNotices();
     const poll = setInterval(loadThreads, 8000);
     return () => clearInterval(poll);
-  }, [loadThreads]);
+  }, [loadThreads, loadNotices]);
 
   const loadThread = useCallback(async () => {
     if (!profile || !open) return;
@@ -188,6 +211,24 @@ export default function MessagesScreen() {
   return (
     <View style={styles.bg}>
       <Text style={styles.title}>Messages 💬</Text>
+      {notices.length > 0 ? (
+        <View style={styles.noticeBox}>
+          <Text style={styles.noticeTitle}>📢 Notices</Text>
+          {notices.map((n) => (
+            <View key={n.id} style={styles.noticeRow}>
+              <Text style={styles.noticeIcon}>{n.kind === 'reward' ? '🎁' : '📣'}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.noticeName}>
+                  {n.kind === 'reward' ? 'Reward Assistant' : n.title || 'Notice'}
+                </Text>
+                <Text style={styles.noticeText} numberOfLines={2}>
+                  {n.body}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
       <FlatList
         data={threads}
         keyExtractor={(t) => t.userId}
@@ -251,6 +292,19 @@ const styles = StyleSheet.create({
   inputRow: { flexDirection: 'row', gap: 8 },
   loadingText: { color: COLORS.grey, marginTop: 10 },
   name: { fontWeight: 'bold' },
+  noticeBox: {
+    backgroundColor: '#fffbeb',
+    borderColor: COLORS.gold,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 10,
+    padding: 12,
+  },
+  noticeIcon: { fontSize: 18, marginRight: 8 },
+  noticeName: { fontWeight: 'bold' },
+  noticeRow: { flexDirection: 'row', marginTop: 8 },
+  noticeText: { color: COLORS.grey, fontSize: 12, marginTop: 2 },
+  noticeTitle: { fontSize: 15, fontWeight: 'bold' },
   row: {
     alignItems: 'center',
     borderBottomColor: '#f3f4f6',
