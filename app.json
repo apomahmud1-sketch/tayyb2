@@ -1,0 +1,52 @@
+{
+  "android": {
+    "adaptiveIcon": {
+      "backgroundColor": "#009179",
+      "foregroundImage": "./assets/icon.png"
+    },
+    "package": "com.tayyb2.app",
+    "permissions": [
+      "CAMERA",
+      "RECORD_AUDIO",
+      "INTERNET"
+    ],
+    "versionCode": 1
+  },
+  "assetBundlePatterns": [
+    "**/*"
+  ],
+  "displayName": "Tayyb 2",
+  "extra": {
+    "AGORA_APP_ID": "ac11cdc3f22b4f86bb2fceab3820b8d7",
+    "eas": {
+      "projectId": "c417ecc5-28d9-4524-95bb-4b191397a9b5"
+    }
+  },
+  "icon": "./assets/icon.png",
+  "ios": {
+    "bundleIdentifier": "com.tayyb2.app",
+    "infoPlist": {
+      "NSCameraUsageDescription": "Tayyb 2 needs camera access for live rooms.",
+      "NSMicrophoneUsageDescription": "Tayyb 2 needs microphone access so you can speak in voice rooms."
+    },
+    "supportsTablet": true
+  },
+  "name": "Tayyb 2",
+  "owner": "jack8435s-team",
+  "orientation": "portrait",
+  "plugins": [
+    "expo-av"
+  ],
+  "scheme": "tayyb2",
+  "slug": "tayyb-2",
+  "splash": {
+    "backgroundColor": "#009179",
+    "image": "./assets/splash.png",
+    "resizeMode": "contain"
+  },
+  "userInterfaceStyle": "light",
+  "version": "1.0.0",
+  "web": {
+    "favicon": "./assets/icon.png"
+  }
+}
