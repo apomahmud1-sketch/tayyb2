@@ -2,11 +2,13 @@
 // Tayyb 2 — navigation root.
 // - Auth gate: while the session is restoring, a loading screen.
 //   No session → Login. Session → the main tabs.
-// - Tabs: Home (voice rooms) / CP (couple pairing) / centre "+"
+// - Tabs: Home (voice rooms) / Game (Game Center) / centre "+"
 //   (host-only: approved hosts open a voice room, everyone else
 //   gets Apply to Become a Host) / Messages / Profile.
+//   CP is reachable from the Home CP card + Profile menu.
 // - Voice-only app: no 1-to-1 video calls, no camera anywhere.
 // - Tab icons are Ionicons (not emoji) for a professional look.
+// - Green + gold tab bar like the real app.
 // ─────────────────────────────────────────────────────────────────
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -31,6 +33,9 @@ import CpScreen from './src/screens/CpScreen';
 import RankingsScreen from './src/screens/RankingsScreen';
 import VipScreen from './src/screens/VipScreen';
 import CheckInScreen from './src/screens/CheckInScreen';
+import GameCenterScreen from './src/screens/GameCenterScreen';
+import GamePlayScreen from './src/screens/GamePlayScreen';
+import FamilyScreen from './src/screens/FamilyScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -70,8 +75,10 @@ function MainTabs() {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: COLORS.purple,
-        tabBarInactiveTintColor: COLORS.grey,
+        tabBarActiveTintColor: COLORS.gold,
+        tabBarInactiveTintColor: '#a7f3d0',
+        tabBarStyle: { backgroundColor: COLORS.darkGreen, borderTopColor: COLORS.gold },
+        tabBarLabelStyle: { fontWeight: 'bold' },
       }}
     >
       <Tab.Screen
@@ -85,12 +92,12 @@ function MainTabs() {
         }}
       />
       <Tab.Screen
-        name="CpTab"
-        component={CpScreen}
+        name="GamesTab"
+        component={GameCenterScreen}
         options={{
-          tabBarLabel: 'CP',
+          tabBarLabel: 'Game',
           tabBarIcon: ({ color, size }) => (
-            <TabIcon name="heart" color={color} size={size} />
+            <TabIcon name="game-controller" color={color} size={size} />
           ),
         }}
       />
@@ -153,6 +160,9 @@ function Root() {
             <Stack.Screen name="Rankings" component={RankingsScreen} />
             <Stack.Screen name="Vip" component={VipScreen} />
             <Stack.Screen name="CheckIn" component={CheckInScreen} />
+            <Stack.Screen name="Games" component={GameCenterScreen} />
+            <Stack.Screen name="GamePlay" component={GamePlayScreen} />
+            <Stack.Screen name="Family" component={FamilyScreen} />
           </>
         ) : (
           <Stack.Screen name="Login" component={LoginScreen} />
@@ -179,8 +189,10 @@ const styles = StyleSheet.create({
   loadingLogo: { color: COLORS.purpleDark, fontSize: 32, fontWeight: 'bold', marginBottom: 20 },
   plusBtn: {
     alignItems: 'center',
-    backgroundColor: COLORS.pink,
+    backgroundColor: COLORS.gold,
+    borderColor: '#fff',
     borderRadius: 28,
+    borderWidth: 2,
     elevation: 6,
     height: 56,
     justifyContent: 'center',
@@ -190,7 +202,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     width: 56,
   },
-  plusText: { color: '#fff', fontSize: 32, fontWeight: 'bold', lineHeight: 34 },
+  plusText: { color: '#111827', fontSize: 32, fontWeight: 'bold', lineHeight: 34 },
   toast: {
     backgroundColor: 'rgba(0,0,0,0.85)',
     borderRadius: 20,
