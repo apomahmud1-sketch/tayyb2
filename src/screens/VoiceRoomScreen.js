@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,6 +29,8 @@ import { numericUid } from '../agora/token';
 import VoiceAudio from '../agora/VoiceAudio';
 import RoomChat from '../components/RoomChat';
 import GiftBar from '../components/GiftBar';
+import GiftAnimation from '../components/GiftAnimation';
+import RoomGames from '../components/RoomGames';
 
 const SEATS = [1, 2, 3, 4, 5, 6, 7, 8];
 const PK_MINUTES = 5;
@@ -36,7 +39,7 @@ export default function VoiceRoomScreen({ route, navigation }) {
   const room = (route.params && route.params.room) || null;
   const host = (route.params && route.params.host) || {};
   const isHost = Boolean(route.params && route.params.isHost);
-  const { profile, coins, showToast, refreshProfile } = useApp();
+  const { profile, coins, gifts, showToast, refreshProfile, claimLucky } = useApp();
   const [seats, setSeats] = useState([]);
   const [listenerCount, setListenerCount] = useState(
     (room && room.listener_count) || 0
@@ -50,7 +53,12 @@ export default function VoiceRoomScreen({ route, navigation }) {
   const [pkPicking, setPkPicking] = useState(false);
   const [pkResult, setPkResult] = useState(null);
   const [pkSecondsLeft, setPkSecondsLeft] = useState(0);
+  const [giftFx, setGiftFx] = useState(null); // {gift, fromName} — full-screen burst
+  const [gamesOpen, setGamesOpen] = useState(false);
+  const [guardId, setGuardId] = useState((room && room.guard_user_id) || null);
   const audioRef = useRef(null);
+  const joinedNotice = useRef(false);
+  const lastFxRef = useRef({ giftId: null, at: 0 });
 
   const roomId = room ? room.id : null;
   const mySeat = profile
@@ -66,8 +74,26 @@ export default function VoiceRoomScreen({ route, navigation }) {
       .select('*')
       .eq('room_id', roomId)
       .order('seat_no');
-    if (data) setSeats(data);
-  }, [roomId]);
+    if (data) {
+      setSeats(data);
+      // Host-mute enforcement: if the host muted my mic, mute locally.
+      if (profile) {
+        const mine = data.find((s) => s.user_id === profile.id);
+        if (mine && mine.muted && !muted) {
+          setMuted(true);
+          if (audioRef.current) audioRef.current.setMuted(true);
+          showToast('The host muted your mic 🔇');
+        }
+      }
+    }
+    // Keep the room guard in sync.
+    const { data: roomRow } = await supabase
+      .from('tayyb2_rooms')
+      .select('guard_user_id')
+      .eq('id', roomId)
+      .maybeSingle();
+    if (roomRow) setGuardId(roomRow.guard_user_id || null);
+  }, [roomId, profile, muted, showToast]);
 
   const loadPk = useCallback(async () => {
     if (!roomId) return;
@@ -94,6 +120,16 @@ export default function VoiceRoomScreen({ route, navigation }) {
     supabase.rpc('tayyb2_room_listener', { p_room_id: roomId, p_delta: 1 }).then(({ data }) => {
       if (typeof data === 'number') setListenerCount(data);
     });
+    // Join notice: "X enters the room" (a real chat row, once per visit).
+    if (profile && !joinedNotice.current) {
+      joinedNotice.current = true;
+      supabase.from('tayyb2_room_messages').insert({
+        room_id: roomId,
+        user_id: profile.id,
+        user_name: '📣 System',
+        text: `${profile.display_name || 'A user'} enters the room 🎉`,
+      });
+    }
     const channel = supabase
       .channel(`tayyb2-seats-${roomId}`)
       .on(
@@ -105,6 +141,35 @@ export default function VoiceRoomScreen({ route, navigation }) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'tayyb2_pk_battles' },
         () => loadPk()
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'tayyb2_transactions',
+          filter: `room_id=eq.${roomId}`,
+        },
+        (payload) => {
+          // Gift burst when anyone's gift lands in this room.
+          // (The sender's own screen animates instantly on send; this
+          // handler covers the host + other viewers. Dedupe by gift +
+          // time so the sender does not see the burst twice.)
+          const row = payload.new || {};
+          if (row.type !== 'gift_received' || !row.gift_id) return;
+          const now = Date.now();
+          if (
+            lastFxRef.current.giftId === row.gift_id &&
+            now - lastFxRef.current.at < 6000
+          ) {
+            return;
+          }
+          const g = gifts.find((x) => x.id === row.gift_id);
+          if (g) {
+            lastFxRef.current = { giftId: row.gift_id, at: now };
+            setGiftFx({ gift: g, fromName: '' });
+          }
+        }
       )
       .subscribe();
     const poll = setInterval(async () => {
@@ -198,6 +263,74 @@ export default function VoiceRoomScreen({ route, navigation }) {
       .eq('room_id', roomId)
       .eq('user_id', profile.id);
     loadSeats();
+  };
+
+  const canModerate = amHost || (profile && guardId === profile.id);
+
+  // Host / guard moderation: mute, unmute, kick, or set room guard.
+  const moderate = async (target, action) => {
+    if (!target || !profile) return;
+    const { error } = await supabase.rpc('tayyb2_room_moderate', {
+      p_room_id: roomId,
+      p_target_id: target.user_id,
+      p_action: action,
+    });
+    if (error) {
+      const msg = String((error && error.message) || '');
+      if (msg.includes('not-moderator')) {
+        showToast('Only the host or room guard can do that.');
+      } else if (msg.includes('host-only')) {
+        showToast('Only the host can set a guard.');
+      } else {
+        showToast('Could not do that — please try again.');
+      }
+      return;
+    }
+    if (action === 'kick') showToast(`${target.user_name} was kicked from the room.`);
+    else if (action === 'mute') showToast(`${target.user_name} was muted 🔇`);
+    else if (action === 'unmute') showToast(`${target.user_name} was unmuted 🔊`);
+    else if (action === 'guard') showToast(`${target.user_name} is now the room guard 🛡️`);
+    else if (action === 'unguard') showToast('Room guard removed.');
+    loadSeats();
+  };
+
+  const onSeatLongPress = (taken, seatNo) => {
+    if (!canModerate || !taken || seatNo === 1) return;
+    if (profile && taken.user_id === profile.id) return;
+    const isGuard = guardId === taken.user_id;
+    Alert.alert(
+      `Moderate ${taken.user_name}`,
+      'Host / guard actions for this seat.',
+      [
+        taken.muted
+          ? { text: '🔊 Unmute', onPress: () => moderate(taken, 'unmute') }
+          : { text: '🔇 Mute', onPress: () => moderate(taken, 'mute') },
+        { text: '🚫 Kick from room', onPress: () => moderate(taken, 'kick') },
+        amHost
+          ? isGuard
+            ? { text: 'Remove guard', onPress: () => moderate(taken, 'unguard') }
+            : { text: '🛡️ Make room guard', onPress: () => moderate(taken, 'guard') }
+          : null,
+        { text: 'Cancel', style: 'cancel' },
+      ].filter(Boolean)
+    );
+  };
+
+  const openChest = async () => {
+    const res = await claimLucky('chest', roomId);
+    if (res) {
+      setGiftFx({
+        gift: { emoji: '🎁', name: 'Treasure Chest', price: res.coins_awarded },
+        fromName: '',
+      });
+      showToast(`🎁 Treasure Chest! +${res.coins_awarded} coins`);
+      refreshProfile();
+    }
+  };
+
+  const onGiftSent = (gift) => {
+    lastFxRef.current = { giftId: gift.id, at: Date.now() };
+    setGiftFx({ gift, fromName: profile ? profile.display_name : '' });
   };
 
   const endRoom = async () => {
@@ -367,6 +500,7 @@ export default function VoiceRoomScreen({ route, navigation }) {
             taken &&
             taken.user_id === profile.cp_partner_id &&
             isSeated;
+          const isGuard = taken && guardId === taken.user_id;
           return (
             <TouchableOpacity
               key={s}
@@ -377,6 +511,8 @@ export default function VoiceRoomScreen({ route, navigation }) {
               ]}
               disabled={s === 1 && !amHost}
               onPress={() => takeSeat(s)}
+              onLongPress={() => taken && onSeatLongPress(taken, s)}
+              delayLongPress={400}
             >
               <Text style={styles.seatEmoji}>
                 {s === 1 ? '👑' : taken ? (taken.muted ? '🔇' : speaking ? '🔊' : '🎙️') : '🪑'}
@@ -391,6 +527,7 @@ export default function VoiceRoomScreen({ route, navigation }) {
                     : `Seat ${s}`}
               </Text>
               {isCpPartner ? <Text style={styles.cpHeart}>💕</Text> : null}
+              {isGuard ? <Text style={styles.guardBadge}>🛡️ Guard</Text> : null}
             </TouchableOpacity>
           );
         })}
@@ -457,17 +594,38 @@ export default function VoiceRoomScreen({ route, navigation }) {
             🎁 Gift · 🪙 {coins.toLocaleString()}
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.gameBtn]}
+          onPress={() => setGamesOpen(!gamesOpen)}
+        >
+          <Text style={styles.gameBtnText}>🎮 Games</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.chestBtn]}
+          onPress={openChest}
+        >
+          <Text style={styles.chestBtnText}>🎁 Chest</Text>
+        </TouchableOpacity>
         {amHost ? (
           <TouchableOpacity style={[styles.actionBtn, styles.endBtn]} onPress={endRoom}>
             <Text style={styles.endBtnText}>End room</Text>
           </TouchableOpacity>
         ) : null}
       </View>
+      {gamesOpen ? (
+        <RoomGames onClose={() => setGamesOpen(false)} />
+      ) : null}
       {giftOpen ? (
         <View style={styles.giftWrap}>
-          <GiftBar roomId={room.id} dark />
+          <GiftBar roomId={room.id} dark onSent={onGiftSent} />
         </View>
       ) : null}
+      <GiftAnimation
+        gift={giftFx ? giftFx.gift : null}
+        fromName={giftFx ? giftFx.fromName : ''}
+        visible={Boolean(giftFx)}
+        onDone={() => setGiftFx(null)}
+      />
     </View>
   );
 }
@@ -483,6 +641,11 @@ const styles = StyleSheet.create({
   backLink: { color: COLORS.pink, fontWeight: 'bold', marginTop: 16, textAlign: 'center' },
   bg: { backgroundColor: '#0b3d3a', flex: 1, paddingTop: 48 },
   cpHeart: { fontSize: 12, marginTop: 2 },
+  gameBtn: { backgroundColor: '#7c3aed' },
+  gameBtnText: { color: '#fff', fontWeight: 'bold' },
+  chestBtn: { backgroundColor: COLORS.gold },
+  chestBtnText: { color: '#111827', fontWeight: 'bold' },
+  guardBadge: { color: '#34d399', fontSize: 10, fontWeight: 'bold', marginTop: 2 },
   endBtn: { backgroundColor: '#ef4444' },
   endBtnText: { color: '#fff', fontWeight: 'bold' },
   endedTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold', textAlign: 'center' },
