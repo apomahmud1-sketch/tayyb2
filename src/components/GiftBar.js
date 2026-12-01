@@ -9,7 +9,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS } from '../config';
 import { useApp } from '../store';
 
-export default function GiftBar({ roomId, dark }) {
+export default function GiftBar({ roomId, dark, onSent }) {
   const { gifts, coins, sendGift } = useApp();
   const [sending, setSending] = useState(null);
 
@@ -20,8 +20,9 @@ export default function GiftBar({ roomId, dark }) {
       return;
     }
     setSending(gift.id);
-    await sendGift(gift, roomId);
+    const ok = await sendGift(gift, roomId);
     setSending(null);
+    if (ok && onSent) onSent(gift);
   };
 
   return (
