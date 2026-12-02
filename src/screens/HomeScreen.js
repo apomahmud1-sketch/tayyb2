@@ -44,7 +44,7 @@ export default function HomeScreen({ navigation }) {
   const [charm, setCharm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const { coins, following, profile, toggleFollow } = useApp();
+  const { coins, following, profile, toggleFollow, hostStatus } = useApp();
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -155,7 +155,15 @@ export default function HomeScreen({ navigation }) {
           colors={[h.avatar_color || '#009179', '#006b57']}
           style={styles.photo}
         >
-          <Text style={styles.coverEmoji}>{item.cover_emoji || '🎤'}</Text>
+          <Text style={styles.coverInitial}>
+            {(h.display_name || 'T')[0].toUpperCase()}
+          </Text>
+          <Text style={styles.coverMic}>{item.cover_emoji || '🎤'}</Text>
+          <View style={styles.coverTitleStrip}>
+            <Text style={styles.coverTitle} numberOfLines={1}>
+              {item.title || 'Voice Room'}
+            </Text>
+          </View>
           <View style={styles.liveBadge}>
             <Text style={styles.liveText}>● LIVE</Text>
           </View>
@@ -235,10 +243,10 @@ export default function HomeScreen({ navigation }) {
           else if (key === 'wealth') navigation.navigate('Rankings');
         }}
       />
-      {topRooms.length > 0 ? (
-        <View style={styles.topRow}>
-          <View style={styles.topRoomCard}>
-            <Text style={styles.topTitle}>⭐ Top Room</Text>
+      <View style={styles.topRow}>
+        <View style={styles.topRoomCard}>
+          <Text style={styles.topTitle}>⭐ Top Room</Text>
+          {topRooms.length > 0 ? (
             <View style={styles.podium}>
               {podium.map((r, i) => {
                 const h = r.host || {};
@@ -277,39 +285,74 @@ export default function HomeScreen({ navigation }) {
                 );
               })}
             </View>
-          </View>
-          <TouchableOpacity
-            style={styles.charmCard}
-            onPress={() => navigation.navigate('Rankings')}
-          >
-            <Text style={styles.charmTitle}>💜 Charm</Text>
-            {charm ? (
-              <>
-                <View
-                  style={[
-                    styles.charmAvatar,
-                    { backgroundColor: charm.avatar_color || '#7c3aed' },
-                  ]}
-                >
-                  <Text style={styles.charmAvatarText}>
-                    {(charm.display_name || 'C')[0].toUpperCase()}
-                  </Text>
-                </View>
-                <Text style={styles.charmName} numberOfLines={1}>
-                  {charm.display_name}
-                </Text>
-                <Text style={styles.charmMeta}>
-                  {charm.amount} gifts this week
-                </Text>
-              </>
-            ) : (
-              <Text style={styles.charmEmpty}>
-                No charmer yet this week — send a gift to crown one!
+          ) : (
+            <>
+              <View style={styles.podium}>
+                {[2, 1, 3].map((rank) => (
+                  <View
+                    key={rank}
+                    style={[styles.podiumSeat, rank === 1 && styles.podiumFirst]}
+                  >
+                    <View
+                      style={[styles.podiumAvatar, styles.podiumAvatarEmpty]}
+                    >
+                      <Text style={styles.podiumAvatarEmptyText}>?</Text>
+                    </View>
+                    <Text style={styles.podiumMedal}>
+                      {rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉'}
+                    </Text>
+                    <Text style={styles.podiumName}>Empty</Text>
+                    <Text style={styles.podiumMeta}>—</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.topEmpty}>
+                No rooms live yet — be the first to go live
               </Text>
-            )}
-          </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.goLiveBtn}
+                onPress={() =>
+                  navigation.navigate(
+                    hostStatus === 'approved' ? 'GoLive' : 'HostApply'
+                  )
+                }
+              >
+                <Text style={styles.goLiveBtnText}>🎙️ Go Live</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
-      ) : null}
+        <TouchableOpacity
+          style={styles.charmCard}
+          onPress={() => navigation.navigate('Rankings')}
+        >
+          <Text style={styles.charmTitle}>💜 Charm</Text>
+          {charm ? (
+            <>
+              <View
+                style={[
+                  styles.charmAvatar,
+                  { backgroundColor: charm.avatar_color || '#7c3aed' },
+                ]}
+              >
+                <Text style={styles.charmAvatarText}>
+                  {(charm.display_name || 'C')[0].toUpperCase()}
+                </Text>
+              </View>
+              <Text style={styles.charmName} numberOfLines={1}>
+                {charm.display_name}
+              </Text>
+              <Text style={styles.charmMeta}>
+                {charm.amount} gifts this week
+              </Text>
+            </>
+          ) : (
+            <Text style={styles.charmEmpty}>
+              No charmer yet this week — send a gift to crown one!
+            </Text>
+          )}
+        </TouchableOpacity>
+      </View>
       <TouchableOpacity
         style={styles.cpCard}
         onPress={() => navigation.navigate('Cp')}
@@ -528,7 +571,23 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   coinText: { fontWeight: 'bold' },
-  coverEmoji: { fontSize: 44 },
+  coverInitial: { color: '#fff', fontSize: 38, fontWeight: 'bold' },
+  coverMic: { fontSize: 16, marginTop: 2 },
+  coverTitle: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+    paddingHorizontal: 4,
+    textAlign: 'center',
+  },
+  coverTitleStrip: {
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    bottom: 0,
+    left: 0,
+    paddingVertical: 3,
+    position: 'absolute',
+    right: 0,
+  },
   cpCard: {
     backgroundColor: '#fff',
     borderColor: COLORS.gold,
@@ -544,6 +603,14 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 16, fontWeight: 'bold', marginBottom: 6, textAlign: 'center' },
   emptyWrap: { alignItems: 'center', marginTop: 60, paddingHorizontal: 32 },
   flag: { fontSize: 14, marginRight: 4 },
+  goLiveBtn: {
+    alignItems: 'center',
+    backgroundColor: COLORS.purple,
+    borderRadius: 20,
+    marginTop: 8,
+    paddingVertical: 8,
+  },
+  goLiveBtnText: { color: '#fff', fontWeight: 'bold' },
   gameCard: {
     backgroundColor: '#0b3d3a',
     borderColor: COLORS.gold,
@@ -593,6 +660,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     height: 96,
     justifyContent: 'center',
+    overflow: 'hidden',
     width: 96,
   },
   podium: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 10 },
@@ -604,6 +672,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 52,
   },
+  podiumAvatarEmpty: { backgroundColor: '#e5e7eb', borderColor: '#d1d5db' },
+  podiumAvatarEmptyText: { color: '#9ca3af', fontSize: 20, fontWeight: 'bold' },
   podiumAvatarText: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
   podiumFirst: { marginTop: -8 },
   podiumMedal: { fontSize: 16, marginTop: 4, textAlign: 'center' },
@@ -644,6 +714,13 @@ const styles = StyleSheet.create({
   tab: { color: COLORS.grey, fontSize: 17, marginRight: 22 },
   tabActive: { color: COLORS.purple, fontWeight: 'bold' },
   tabs: { alignItems: 'center', flexDirection: 'row', marginTop: 14, paddingHorizontal: 16 },
+  topEmpty: {
+    color: COLORS.grey,
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 8,
+    textAlign: 'center',
+  },
   topRoomCard: {
     backgroundColor: '#fff',
     borderColor: COLORS.gold,
